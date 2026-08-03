@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lexicon — Dictionary App</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+<!-- Tailwind (CDN build, no install/build step needed) -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- React + ReactDOM (UMD) -->
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+<!-- Babel standalone: lets the browser run JSX directly, no build step -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+  html, body, #root { height: 100%; }
+  body { margin: 0; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #D9CBA6; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="display:flex;align-items:center;justify-content:center;height:100%;font-family:system-ui,sans-serif;color:#6B5F4F;">
+    Loading Lexicon…
+  </div>
+</div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useRef } = React;
+
+/* ---------------------------------------------------------------------- */
+/*  Minimal inline icon set (no external icon package needed)              */
+/* ---------------------------------------------------------------------- */
+function makeIcon(children) {
+  return function Icon({ size = 20, className = "", style = {}, fill = "none", ...rest }) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill={fill}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        style={style}
+        {...rest}
+      >
+        {children}
+      </svg>
+    );
+  };
+}
+
+const Search = makeIcon(<><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>);
+const Plus = makeIcon(<><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>);
+const Star = makeIcon(<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21 12 17.77 5.82 21 7 14.14 2 9.27 8.91 8.26 12 2" />);
+const Trash2 = makeIcon(<><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></>);
+const Pencil = makeIcon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></>);
+const Download = makeIcon(<><path d="M12 3v12" /><path d="M7.5 10.5 12 15l4.5-4.5" /><path d="M4 21h16" /></>);
+const Upload = makeIcon(<><path d="M12 21V9" /><path d="M7.5 13.5 12 9l4.5 4.5" /><path d="M4 3h16" /></>);
+const Shuffle = makeIcon(<><path d="M3 4h4l11 16h3" /><path d="M3 20h4l3.5-5" /><path d="M14 4h6v6" /><path d="M20 4 10 15" /></>);
+const X = makeIcon(<><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>);
+const Check = makeIcon(<polyline points="20 6 9 17 4 12" />);
+const BookOpen = makeIcon(<><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></>);
+const ChevronDown = makeIcon(<polyline points="6 9 12 15 18 9" />);
+const Globe = makeIcon(<><circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></>);
+const Loader2 = makeIcon(<path d="M21 12a9 9 0 1 1-6.219-8.56" />);
+const ArrowRight = makeIcon(<><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></>);
+
+
+/* ---------------------------------------------------------------------- */
+/*  Design tokens — "printed lexicon" identity                            */
+/* ---------------------------------------------------------------------- */
+const C = {
+  paper: "#FAF6EC",
+  paperAlt: "#F1E9D6",
+  paperDeep: "#E7DBBB",
+  ink: "#241E1A",
+  inkSoft: "#6B5F4F",
+  inkFaint: "#9C907B",
+  rule: "#D9CBA6",
+  burgundy: "#7A2331",
+  burgundyDark: "#571620",
+  gold: "#A9812E",
+  sage: "#4B6355",
+};
+const SERIF = "'Source Serif 4','Iowan Old Style',Georgia,'Times New Roman',serif";
+const SANS = "'Inter',system-ui,-apple-system,sans-serif";
+const MONO = "'JetBrains Mono','Courier New',monospace";
+const TAMIL_FONT = "'Noto Sans Tamil','Latha',sans-serif";
+
+const POS_OPTIONS = [
+  { value: "noun", abbr: "n." },
+  { value: "verb", abbr: "v." },
+  { value: "adjective", abbr: "adj." },
+  { value: "adverb", abbr: "adv." },
+  { value: "pronoun", abbr: "pron." },
+  { value: "preposition", abbr: "prep." },
+  { value: "conjunction", abbr: "conj." },
+  { value: "interjection", abbr: "interj." },
+];
+const posAbbr = (v) => POS_OPTIONS.find((p) => p.value === v)?.abbr || v;
+
+const USAGE_LABELS = ["", "informal", "formal", "literary", "archaic", "technical", "slang"];
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
+/* ---------------------------------------------------------------------- */
+/*  Seed data                                                              */
+/* ---------------------------------------------------------------------- */
+const now = Date.now();
+let seedIdx = 0;
+const mk = (word, ipa, pos, label, senses, synonyms, tamil, favorite = false) => {
+  seedIdx += 1;
+  return {
+    id: `w${seedIdx}`,
+    word,
+    ipa,
+    pos,
+    label,
+    senses,
+    synonyms,
+    tamil,
+    favorite,
+    dateAdded: now - (40 - seedIdx) * 3600 * 1000,
+  };
+};
+
+const SEED = [
+  mk("Aberration", "ˌæbəˈreɪʃən", "noun", "formal",
+    [{ definition: "A departure from what is normal, usual, or expected.", example: "The heatwave was an aberration in an otherwise mild summer." }],
+    ["anomaly", "deviation", "irregularity"], "விலகல்", true),
+  mk("Beguile", "bɪˈɡaɪl", "verb", "literary",
+    [{ definition: "To charm or enchant someone, sometimes in a deceptive way.", example: "She beguiled the crowd with her quiet confidence." }],
+    ["enchant", "charm", "captivate"], "மயக்குதல்"),
+  mk("Cacophony", "kəˈkɒfəni", "noun", "",
+    [{ definition: "A harsh, discordant mixture of sounds.", example: "The market was a cacophony of shouting vendors and car horns." }],
+    ["dissonance", "din", "racket"], "துர் ஒலிக் கலவை"),
+  mk("Diaphanous", "daɪˈæfənəs", "adjective", "literary",
+    [{ definition: "Light, delicate, and translucent.", example: "A diaphanous curtain drifted in the open window." }],
+    ["sheer", "gauzy", "translucent"], "மெல்லிய, ஒளி ஊடுருவும்"),
+  mk("Ebullient", "ɪˈbʌliənt", "adjective", "",
+    [{ definition: "Cheerful and full of energy; overflowing with enthusiasm.", example: "He gave an ebullient speech after the win." }],
+    ["exuberant", "buoyant", "effervescent"], "உற்சாகம் நிறைந்த", true),
+  mk("Fastidious", "fæˈstɪdiəs", "adjective", "",
+    [{ definition: "Very attentive to detail; hard to please.", example: "She was fastidious about how the shelves were arranged." }],
+    ["meticulous", "particular", "finicky"], "நுணுக்கமான, திருப்திப்படுத்த கடினமான"),
+  mk("Garrulous", "ˈɡærələs", "adjective", "informal",
+    [{ definition: "Excessively talkative, especially about trivial matters.", example: "The garrulous cab driver talked the entire ride." }],
+    ["chatty", "talkative", "loquacious"], "அதிகம் பேசும் தன்மையுள்ள"),
+  mk("Halcyon", "ˈhælsiən", "adjective", "literary",
+    [{ definition: "Denoting a period of time that was idyllically happy and peaceful.", example: "He often spoke of the halcyon days before the war." }],
+    ["idyllic", "peaceful", "golden"], "அமைதியும் மகிழ்ச்சியும் நிறைந்த"),
+  mk("Incandescent", "ˌɪnkænˈdesnt", "adjective", "",
+    [
+      { definition: "Emitting light as a result of being heated; glowing.", example: "An incandescent filament glowed inside the old bulb." },
+      { definition: "(of a person or performance) brilliant, passionate, or intense.", example: "Her incandescent performance drew a standing ovation." },
+    ],
+    ["glowing", "radiant", "blazing"], "பிரகாசமாக ஒளிரும்"),
+  mk("Labyrinthine", "ˌlæbəˈrɪnθaɪn", "adjective", "formal",
+    [{ definition: "Complicated and confusing, like a maze.", example: "The city's labyrinthine alleyways swallowed every wrong turn." }],
+    ["convoluted", "mazelike", "intricate"], "குழப்பமான, சிக்கலான (புதிர் போன்ற)"),
+  mk("Mellifluous", "məˈlɪfluəs", "adjective", "literary",
+    [{ definition: "Sweet or musical; pleasant to hear.", example: "His mellifluous voice carried over the quiet hall." }],
+    ["dulcet", "melodious", "euphonious"], "இனிமையான, இசை போன்ற"),
+  mk("Nebulous", "ˈnɛbjələs", "adjective", "",
+    [{ definition: "Unclear, vague, or ill-defined.", example: "The plan was still nebulous at the first meeting." }],
+    ["vague", "hazy", "indistinct"], "தெளிவற்ற, மங்கலான"),
+  mk("Obfuscate", "ˈɒbfəskeɪt", "verb", "formal",
+    [{ definition: "To deliberately make something unclear or difficult to understand.", example: "The report seemed designed to obfuscate the real costs." }],
+    ["obscure", "muddle", "blur"], "வேண்டுமென்றே குழப்புதல்"),
+  mk("Panacea", "ˌpænəˈsiːə", "noun", "",
+    [{ definition: "A solution or remedy for all difficulties or diseases.", example: "There is no single panacea for a struggling economy." }],
+    ["cure-all", "remedy", "elixir"], "சர்வரோக நிவாரணி (எல்லாவற்றுக்கும் தீர்வு)"),
+  mk("Resplendent", "rɪˈsplɛndənt", "adjective", "literary",
+    [{ definition: "Attractive and impressive through grand or splendid appearance.", example: "The hall looked resplendent under a thousand candles." }],
+    ["dazzling", "radiant", "magnificent"], "மிகச் சிறப்பாக ஒளிரும்", true),
+  mk("Serendipity", "ˌsɛrənˈdɪpɪti", "noun", "",
+    [{ definition: "The occurrence of events by chance in a happy or beneficial way.", example: "Meeting her that day was pure serendipity." }],
+    ["chance", "fortune", "luck"], "தற்செயலான நல்வாய்ப்பு"),
+  mk("Taciturn", "ˈtæsɪtɜːn", "adjective", "formal",
+    [{ definition: "Reserved or uncommunicative in speech; saying little.", example: "The taciturn shopkeeper answered only in nods." }],
+    ["reticent", "reserved", "uncommunicative"], "குறைவாகப் பேசும், மௌனமான"),
+  mk("Verisimilitude", "ˌvɛrɪsɪˈmɪlɪtjuːd", "noun", "formal",
+    [{ definition: "The appearance of being true or real.", example: "The novel's dialogue gives it a striking verisimilitude." }],
+    ["realism", "plausibility", "authenticity"], "உண்மைத்தன்மை போன்ற தோற்றம்"),
+  mk("Wistful", "ˈwɪstfəl", "adjective", "",
+    [{ definition: "Having or showing a vague or regretful longing.", example: "She gave a wistful smile at the old photograph." }],
+    ["yearning", "nostalgic", "pensive"], "ஏக்கமான, நினைவுத் துயர் கொண்ட"),
+];
+
+/* ---------------------------------------------------------------------- */
+/*  Small building blocks                                                  */
+/* ---------------------------------------------------------------------- */
+function Field({ label, children }) {
+  return (
+    <label className="block mb-4">
+      <span
+        className="block mb-1 text-xs font-semibold uppercase tracking-wider"
+        style={{ color: C.inkSoft, fontFamily: SANS, letterSpacing: "0.08em" }}
+      >
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const inputStyle = {
+  fontFamily: SANS,
+  background: C.paper,
+  border: `1px solid ${C.rule}`,
+  color: C.ink,
+};
+
+/* ---------------------------------------------------------------------- */
+/*  Add / Edit modal                                                       */
+/* ---------------------------------------------------------------------- */
+function EntryModal({ initial, onClose, onSave }) {
+  const isEdit = !!initial;
+  const [word, setWord] = useState(initial?.word || "");
+  const [ipa, setIpa] = useState(initial?.ipa || "");
+  const [pos, setPos] = useState(initial?.pos || "noun");
+  const [label, setLabel] = useState(initial?.label || "");
+  const [synonyms, setSynonyms] = useState(initial?.synonyms?.join(", ") || "");
+  const [tamil, setTamil] = useState(initial?.tamil || "");
+  const [translating, setTranslating] = useState(false);
+  const [senses, setSenses] = useState(
+    initial?.senses?.length ? initial.senses.map((s) => ({ ...s })) : [{ definition: "", example: "" }]
+  );
+  const [error, setError] = useState("");
+
+  const updateSense = (i, key, value) => {
+    setSenses((prev) => prev.map((s, idx) => (idx === i ? { ...s, [key]: value } : s)));
+  };
+  const addSense = () => setSenses((prev) => [...prev, { definition: "", example: "" }]);
+  const removeSense = (i) => setSenses((prev) => prev.filter((_, idx) => idx !== i));
+
+  const handleSubmit = () => {
+    if (!word.trim()) return setError("A headword is required.");
+    if (!senses[0]?.definition?.trim()) return setError("At least one definition is required.");
+    onSave({
+      id: initial?.id,
+      word: word.trim(),
+      ipa: ipa.trim(),
+      pos,
+      label,
+      synonyms: synonyms.split(",").map((s) => s.trim()).filter(Boolean),
+      senses: senses.filter((s) => s.definition.trim()),
+      tamil: tamil.trim(),
+      favorite: initial?.favorite || false,
+    });
+  };
+
+  const autoTranslate = async () => {
+    if (!word.trim()) return;
+    setTranslating(true);
+    try {
+      const res = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(word.trim())}&langpair=en|ta`
+      );
+      const data = await res.json();
+      if (data?.responseData?.translatedText) setTamil(data.responseData.translatedText);
+    } catch {
+      /* leave field editable on failure */
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start md:items-center justify-center p-4 overflow-y-auto"
+      style={{ background: "rgba(36,30,26,0.55)" }}
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-sm shadow-2xl my-8"
+        style={{ background: C.paper, border: `1px solid ${C.rule}` }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="flex items-center justify-between px-6 py-4"
+          style={{ borderBottom: `1px solid ${C.rule}`, background: C.paperAlt }}
+        >
+          <h2 className="text-lg" style={{ fontFamily: SERIF, color: C.ink, fontWeight: 700 }}>
+            {isEdit ? "Edit entry" : "New entry"}
+          </h2>
+          <button onClick={onClose} className="p-1 rounded-sm focus:outline focus:outline-2" style={{ color: C.inkSoft }}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="px-6 py-5 max-h-[70vh] overflow-y-auto">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Headword">
+              <input
+                autoFocus
+                value={word}
+                onChange={(e) => setWord(e.target.value)}
+                placeholder="e.g. serendipity"
+                className="w-full px-3 py-2 rounded-sm text-base focus:outline focus:outline-2"
+                style={{ ...inputStyle, fontFamily: SERIF }}
+              />
+            </Field>
+            <Field label="Pronunciation (IPA)">
+              <input
+                value={ipa}
+                onChange={(e) => setIpa(e.target.value)}
+                placeholder="ˌsɛrənˈdɪpɪti"
+                className="w-full px-3 py-2 rounded-sm text-sm focus:outline focus:outline-2"
+                style={{ ...inputStyle, fontFamily: MONO }}
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Part of speech">
+              <select
+                value={pos}
+                onChange={(e) => setPos(e.target.value)}
+                className="w-full px-3 py-2 rounded-sm text-sm focus:outline focus:outline-2"
+                style={inputStyle}
+              >
+                {POS_OPTIONS.map((p) => (
+                  <option key={p.value} value={p.value}>{p.value} ({p.abbr})</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Usage label (optional)">
+              <select
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                className="w-full px-3 py-2 rounded-sm text-sm focus:outline focus:outline-2"
+                style={inputStyle}
+              >
+                {USAGE_LABELS.map((l) => (
+                  <option key={l} value={l}>{l === "" ? "— none —" : l}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: C.inkSoft, fontFamily: SANS, letterSpacing: "0.08em" }}>
+              Senses
+            </span>
+            <button
+              onClick={addSense}
+              className="text-xs font-semibold flex items-center gap-1 focus:outline focus:outline-2"
+              style={{ color: C.burgundy, fontFamily: SANS }}
+            >
+              <Plus size={13} /> Add sense
+            </button>
+          </div>
+
+          {senses.map((s, i) => (
+            <div key={i} className="mb-3 p-3 rounded-sm" style={{ background: C.paperAlt, border: `1px solid ${C.rule}` }}>
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <span className="text-xs mt-2 font-bold" style={{ color: C.gold, fontFamily: SERIF }}>{i + 1}.</span>
+                <textarea
+                  value={s.definition}
+                  onChange={(e) => updateSense(i, "definition", e.target.value)}
+                  placeholder="Definition"
+                  rows={2}
+                  className="w-full px-2 py-1.5 rounded-sm text-sm focus:outline focus:outline-2"
+                  style={inputStyle}
+                />
+                {senses.length > 1 && (
+                  <button onClick={() => removeSense(i)} className="mt-1 focus:outline focus:outline-2" style={{ color: C.burgundy }}>
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+              <input
+                value={s.example}
+                onChange={(e) => updateSense(i, "example", e.target.value)}
+                placeholder="Example sentence (optional)"
+                className="w-full ml-5 px-2 py-1.5 rounded-sm text-sm italic focus:outline focus:outline-2"
+                style={{ ...inputStyle, width: "calc(100% - 1.25rem)" }}
+              />
+            </div>
+          ))}
+
+          <Field label="Synonyms (comma separated)">
+            <input
+              value={synonyms}
+              onChange={(e) => setSynonyms(e.target.value)}
+              placeholder="chance, fortune, luck"
+              className="w-full px-3 py-2 rounded-sm text-sm focus:outline focus:outline-2"
+              style={inputStyle}
+            />
+          </Field>
+
+          <label className="block mb-4">
+            <div className="flex items-center justify-between mb-1">
+              <span
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: C.inkSoft, fontFamily: SANS, letterSpacing: "0.08em" }}
+              >
+                Tamil meaning (தமிழ் பொருள்)
+              </span>
+              <button
+                type="button"
+                onClick={autoTranslate}
+                disabled={translating || !word.trim()}
+                className="text-xs font-semibold flex items-center gap-1 focus:outline focus:outline-2 disabled:opacity-40"
+                style={{ color: C.burgundy, fontFamily: SANS }}
+              >
+                {translating ? (<><Loader2 size={12} className="animate-spin" /> Translating…</>) : (<><Globe size={12} /> Auto-translate</>)}
+              </button>
+            </div>
+            <input
+              value={tamil}
+              onChange={(e) => setTamil(e.target.value)}
+              placeholder="தமிழ் பொருளை இங்கே தட்டச்சு செய்யவும்"
+              className="w-full px-3 py-2 rounded-sm text-base focus:outline focus:outline-2"
+              style={{ ...inputStyle, fontFamily: TAMIL_FONT }}
+            />
+          </label>
+
+          {error && (
+            <p className="text-sm mb-2" style={{ color: C.burgundy, fontFamily: SANS }}>{error}</p>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 px-6 py-4" style={{ borderTop: `1px solid ${C.rule}`, background: C.paperAlt }}>
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-sm text-sm font-semibold focus:outline focus:outline-2"
+            style={{ color: C.inkSoft, fontFamily: SANS, border: `1px solid ${C.rule}` }}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleSubmit}
+            className="px-4 py-2 rounded-sm text-sm font-semibold text-white focus:outline focus:outline-2"
+            style={{ background: C.burgundy, fontFamily: SANS }}
+          >
+            {isEdit ? "Save changes" : "Add to dictionary"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- */
+/*  Entry card                                                             */
+/* ---------------------------------------------------------------------- */
+function EntryCard({ entry, onEdit, onDelete, onToggleFavorite, confirming, onConfirmDelete, onCancelDelete }) {
+  return (
+    <div
+      className="relative px-5 py-4 mb-3 rounded-sm"
+      style={{ background: C.paper, border: `1px solid ${C.rule}` }}
+    >
+      {confirming ? (
+        <div
+          className="absolute inset-0 flex items-center justify-between px-5 rounded-sm"
+          style={{ background: C.paperAlt, border: `1px solid ${C.burgundy}` }}
+        >
+          <span className="text-sm" style={{ fontFamily: SANS, color: C.ink }}>
+            Delete <b style={{ fontFamily: SERIF }}>{entry.word}</b> from the dictionary?
+          </span>
+          <div className="flex gap-2">
+            <button
+              onClick={onCancelDelete}
+              className="px-3 py-1.5 rounded-sm text-xs font-semibold focus:outline focus:outline-2"
+              style={{ border: `1px solid ${C.rule}`, color: C.inkSoft, fontFamily: SANS }}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onConfirmDelete}
+              className="px-3 py-1.5 rounded-sm text-xs font-semibold text-white focus:outline focus:outline-2"
+              style={{ background: C.burgundy, fontFamily: SANS }}
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <h3 className="text-2xl" style={{ fontFamily: SERIF, fontWeight: 700, color: C.ink }}>
+                {entry.word}
+              </h3>
+              <span className="text-sm italic" style={{ fontFamily: MONO, color: C.inkFaint }}>
+                /{entry.ipa}/
+              </span>
+              <span className="text-sm italic" style={{ fontFamily: SERIF, color: C.burgundy }}>
+                {posAbbr(entry.pos)}
+              </span>
+              {entry.label && (
+                <span
+                  className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-sm"
+                  style={{ background: C.paperDeep, color: C.inkSoft, fontFamily: SANS, letterSpacing: "0.06em" }}
+                >
+                  {entry.label}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={onToggleFavorite}
+                aria-label="Toggle favorite"
+                className="p-1.5 rounded-sm focus:outline focus:outline-2"
+                style={{ color: entry.favorite ? C.gold : C.inkFaint }}
+              >
+                <Star size={17} fill={entry.favorite ? C.gold : "none"} />
+              </button>
+              <button onClick={onEdit} aria-label="Edit" className="p-1.5 rounded-sm focus:outline focus:outline-2" style={{ color: C.inkSoft }}>
+                <Pencil size={16} />
+              </button>
+              <button onClick={onDelete} aria-label="Delete" className="p-1.5 rounded-sm focus:outline focus:outline-2" style={{ color: C.inkSoft }}>
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+
+          {entry.tamil && (
+            <p className="mt-1 text-base" style={{ fontFamily: TAMIL_FONT, color: C.burgundyDark }}>
+              <span className="text-xs align-middle mr-1" style={{ fontFamily: SANS, color: C.inkFaint }}>தமிழ்:</span>
+              {entry.tamil}
+            </p>
+          )}
+
+          <ol className="mt-2 space-y-1.5">
+            {entry.senses.map((s, i) => (
+              <li key={i} className="flex gap-2 text-sm" style={{ fontFamily: SANS, color: C.ink }}>
+                {entry.senses.length > 1 && (
+                  <span className="font-bold shrink-0" style={{ color: C.gold, fontFamily: SERIF }}>{i + 1}.</span>
+                )}
+                <span>
+                  {s.definition}
+                  {s.example && (
+                    <span className="block italic mt-0.5" style={{ color: C.inkSoft }}>
+                      "{s.example}"
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+
+          {entry.synonyms?.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {entry.synonyms.map((s) => (
+                <span
+                  key={s}
+                  className="text-xs px-2 py-0.5 rounded-full"
+                  style={{ background: C.paperAlt, color: C.inkSoft, fontFamily: SANS, border: `1px solid ${C.rule}` }}
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- */
+/*  Letter rail — the signature "thumb index" element                      */
+/* ---------------------------------------------------------------------- */
+function LetterRail({ activeLetter, counts, onSelect, orientation }) {
+  const isRow = orientation === "row";
+  return (
+    <div className={isRow ? "flex gap-1 overflow-x-auto pb-1" : "flex flex-col gap-1"}>
+      {LETTERS.map((letter) => {
+        const count = counts[letter] || 0;
+        const active = activeLetter === letter;
+        const empty = count === 0;
+        return (
+          <button
+            key={letter}
+            onClick={() => onSelect(active ? null : letter)}
+            className={`focus:outline focus:outline-2 flex items-center justify-center text-xs font-bold shrink-0 transition-all`}
+            style={{
+              fontFamily: SERIF,
+              width: isRow ? 30 : (active ? 44 : 30),
+              height: 26,
+              marginLeft: isRow ? 0 : (active ? 0 : 6),
+              background: active ? C.burgundy : empty ? "transparent" : C.paperDeep,
+              color: active ? "#fff" : empty ? C.inkFaint : C.inkSoft,
+              border: `1px solid ${active ? C.burgundy : C.rule}`,
+              borderRight: isRow ? undefined : "none",
+              boxShadow: active ? "2px 2px 0 rgba(122,35,49,0.25)" : "none",
+              opacity: empty && !active ? 0.45 : 1,
+            }}
+            title={`${letter} — ${count} ${count === 1 ? "entry" : "entries"}`}
+          >
+            {letter}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- */
+/*  Live full-dictionary lookup panel (api.dictionaryapi.dev)              */
+/* ---------------------------------------------------------------------- */
+function LookupPanel({ state, onClose, onAddMeaning, alreadySaved }) {
+  return (
+    <div
+      className="mb-5 rounded-sm px-5 py-4"
+      style={{ background: "#fff", border: `1px dashed ${C.gold}` }}
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span
+          className="text-[10px] uppercase tracking-widest font-semibold flex items-center gap-1.5"
+          style={{ color: C.gold }}
+        >
+          <Globe size={12} /> Full English dictionary — live lookup
+        </span>
+        <button onClick={onClose} className="p-1 focus:outline focus:outline-2" style={{ color: C.inkFaint }}>
+          <X size={15} />
+        </button>
+      </div>
+
+      {state.status === "loading" && (
+        <div className="flex items-center gap-2 text-sm py-3" style={{ color: C.inkSoft }}>
+          <Loader2 size={15} className="animate-spin" /> Looking up "{state.term}"…
+        </div>
+      )}
+
+      {state.status === "error" && (
+        <p className="text-sm py-2" style={{ color: C.burgundy }}>
+          Couldn't reach the dictionary service. Check your connection and try again.
+        </p>
+      )}
+
+      {state.status === "notfound" && (
+        <p className="text-sm py-2" style={{ color: C.inkSoft }}>
+          No entry found for "{state.term}" — check the spelling, or add it yourself with the definitions you have in mind.
+        </p>
+      )}
+
+      {state.status === "success" && (
+        <div className="space-y-4">
+          {state.data.map((apiEntry, ei) => (
+            <div key={ei}>
+              <div className="flex items-baseline gap-2 flex-wrap mb-1">
+                <h3 className="text-xl" style={{ fontFamily: SERIF, fontWeight: 700, color: C.ink }}>
+                  {apiEntry.word}
+                </h3>
+                {(apiEntry.phonetic || apiEntry.phonetics?.find((p) => p.text)?.text) && (
+                  <span className="text-sm italic" style={{ fontFamily: MONO, color: C.inkFaint }}>
+                    /{(apiEntry.phonetic || apiEntry.phonetics.find((p) => p.text)?.text || "").replace(/\//g, "")}/
+                  </span>
+                )}
+                {apiEntry.tamil && (
+                  <span className="text-base" style={{ fontFamily: TAMIL_FONT, color: C.burgundyDark }}>
+                    — {apiEntry.tamil}
+                  </span>
+                )}
+              </div>
+              {apiEntry.meanings.map((m, mi) => {
+                const key = `${ei}-${mi}`;
+                const saved = alreadySaved(apiEntry.word, m.partOfSpeech);
+                return (
+                  <div key={mi} className="pl-1 py-2" style={{ borderTop: mi > 0 ? `1px solid ${C.rule}` : "none" }}>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-sm italic" style={{ fontFamily: SERIF, color: C.burgundy }}>
+                        {m.partOfSpeech}
+                      </span>
+                      <button
+                        disabled={saved}
+                        onClick={() => onAddMeaning(apiEntry, m)}
+                        className="text-xs font-semibold flex items-center gap-1 shrink-0 focus:outline focus:outline-2 disabled:opacity-40"
+                        style={{ color: saved ? C.sage : C.burgundy }}
+                      >
+                        {saved ? (<><Check size={13} /> Added</>) : (<><Plus size={13} /> Add to my dictionary</>)}
+                      </button>
+                    </div>
+                    <ol className="mt-1 space-y-1">
+                      {m.definitions.slice(0, 3).map((d, di) => (
+                        <li key={di} className="text-sm" style={{ color: C.ink }}>
+                          {m.definitions.length > 1 && (
+                            <span className="font-bold mr-1" style={{ color: C.gold, fontFamily: SERIF }}>{di + 1}.</span>
+                          )}
+                          {d.definition}
+                          {d.example && <span className="block italic mt-0.5 ml-3" style={{ color: C.inkSoft }}>"{d.example}"</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- */
+/*  Main app                                                               */
+/* ---------------------------------------------------------------------- */
+function DictionaryApp() {
+  useEffect(() => {
+    const link1 = document.createElement("link");
+    link1.rel = "stylesheet";
+    link1.href = "https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap";
+    document.head.appendChild(link1);
+    return () => document.head.removeChild(link1);
+  }, []);
+
+  const [words, setWords] = useState(SEED);
+  const [query, setQuery] = useState("");
+  const [activeLetter, setActiveLetter] = useState(null);
+  const [sortBy, setSortBy] = useState("az");
+  const [favOnly, setFavOnly] = useState(false);
+  const [modalEntry, setModalEntry] = useState(null); // null=closed, {}=new, entry=edit
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [toast, setToast] = useState("");
+  const [wotdId, setWotdId] = useState(SEED[Math.floor(Math.random() * SEED.length)]?.id);
+  const [lookupState, setLookupState] = useState(null); // null | {status, term, data?}
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const counts = useMemo(() => {
+    const c = {};
+    words.forEach((w) => {
+      const l = w.word[0]?.toUpperCase();
+      c[l] = (c[l] || 0) + 1;
+    });
+    return c;
+  }, [words]);
+
+  const filtered = useMemo(() => {
+    let list = [...words];
+    if (activeLetter) list = list.filter((w) => w.word[0]?.toUpperCase() === activeLetter);
+    if (favOnly) list = list.filter((w) => w.favorite);
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      list = list.filter(
+        (w) =>
+          w.word.toLowerCase().includes(q) ||
+          w.senses.some((s) => s.definition.toLowerCase().includes(q)) ||
+          w.synonyms.some((s) => s.toLowerCase().includes(q))
+      );
+    }
+    switch (sortBy) {
+      case "az": list.sort((a, b) => a.word.localeCompare(b.word)); break;
+      case "za": list.sort((a, b) => b.word.localeCompare(a.word)); break;
+      case "recent": list.sort((a, b) => b.dateAdded - a.dateAdded); break;
+      case "favorites": list.sort((a, b) => (b.favorite - a.favorite) || a.word.localeCompare(b.word)); break;
+      default: break;
+    }
+    return list;
+  }, [words, activeLetter, favOnly, query, sortBy]);
+
+  const wotd = words.find((w) => w.id === wotdId) || words[0];
+
+  const handleSave = (data) => {
+    if (data.id) {
+      setWords((prev) => prev.map((w) => (w.id === data.id ? { ...w, ...data } : w)));
+      setToast(`Saved changes to "${data.word}".`);
+    } else {
+      const entry = { ...data, id: `w${Date.now()}`, dateAdded: Date.now() };
+      setWords((prev) => [entry, ...prev]);
+      setToast(`Added "${data.word}" to the dictionary.`);
+    }
+    setModalEntry(null);
+  };
+
+  const handleDelete = (id) => {
+    const w = words.find((x) => x.id === id);
+    setWords((prev) => prev.filter((x) => x.id !== id));
+    setConfirmDeleteId(null);
+    setToast(`Deleted "${w?.word}".`);
+  };
+
+  const toggleFavorite = (id) => {
+    setWords((prev) => prev.map((w) => (w.id === id ? { ...w, favorite: !w.favorite } : w)));
+  };
+
+  const shuffleWotd = () => {
+    if (words.length === 0) return;
+    const pick = words[Math.floor(Math.random() * words.length)];
+    setWotdId(pick.id);
+  };
+
+  const exportJSON = () => {
+    const blob = new Blob([JSON.stringify(words, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "lexicon-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast("Exported dictionary as JSON.");
+  };
+
+  const importJSON = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!Array.isArray(data)) throw new Error("bad format");
+        const cleaned = data
+          .filter((d) => d.word && d.senses)
+          .map((d) => ({ ...d, id: `w${Date.now()}${Math.random().toString(16).slice(2)}` }));
+        setWords((prev) => [...cleaned, ...prev]);
+        setToast(`Imported ${cleaned.length} ${cleaned.length === 1 ? "entry" : "entries"}.`);
+      } catch {
+        setToast("Import failed — file isn't valid dictionary JSON.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const favCount = words.filter((w) => w.favorite).length;
+
+  const runLookup = async (termRaw) => {
+    const term = termRaw.trim().split(/\s+/)[0];
+    if (!term) return;
+    setLookupState({ status: "loading", term });
+    try {
+      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term)}`);
+      if (!res.ok) {
+        setLookupState({ status: "notfound", term });
+        return;
+      }
+      const data = await res.json();
+      let tamil = "";
+      try {
+        const tRes = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(term)}&langpair=en|ta`);
+        const tData = await tRes.json();
+        tamil = tData?.responseData?.translatedText || "";
+      } catch {
+        /* Tamil translation is a nice-to-have; lookup still succeeds without it */
+      }
+      setLookupState({ status: "success", term, data: data.map((d) => ({ ...d, tamil })) });
+    } catch {
+      setLookupState({ status: "error", term });
+    }
+  };
+
+  const isAlreadySaved = (word, pos) =>
+    words.some((w) => w.word.toLowerCase() === word.toLowerCase() && w.pos === pos);
+
+  const addFromLookup = (apiEntry, meaning) => {
+    const ipaRaw = apiEntry.phonetic || apiEntry.phonetics?.find((p) => p.text)?.text || "";
+    const posValue = POS_OPTIONS.some((p) => p.value === meaning.partOfSpeech) ? meaning.partOfSpeech : "noun";
+    const synonyms = [
+      ...(meaning.synonyms || []),
+      ...meaning.definitions.flatMap((d) => d.synonyms || []),
+    ].filter((v, i, arr) => v && arr.indexOf(v) === i).slice(0, 6);
+    const entry = {
+      id: `w${Date.now()}${Math.random().toString(16).slice(2)}`,
+      word: apiEntry.word,
+      ipa: ipaRaw.replace(/\//g, ""),
+      pos: posValue,
+      label: "",
+      senses: meaning.definitions.slice(0, 3).map((d) => ({ definition: d.definition, example: d.example || "" })),
+      synonyms,
+      tamil: apiEntry.tamil || "",
+      favorite: false,
+      dateAdded: Date.now(),
+    };
+    setWords((prev) => [entry, ...prev]);
+    setToast(`Added "${apiEntry.word}" (${meaning.partOfSpeech}) to your dictionary.`);
+  };
+
+  return (
+    <div className="min-h-screen w-full" style={{ background: C.paper, fontFamily: SANS }}>
+      <div className="max-w-5xl mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-1">
+          <BookOpen size={26} style={{ color: C.burgundy }} />
+          <h1 className="text-4xl" style={{ fontFamily: SERIF, fontWeight: 700, color: C.ink }}>
+            Lexicon
+          </h1>
+        </div>
+        <p className="text-sm mb-6" style={{ color: C.inkSoft }}>
+          Search your own collection, or look up any word in the full English dictionary — with an English–Tamil meaning — and add it in one click. Entries live for this session; use Export to keep them.
+        </p>
+
+        {/* Word of the day */}
+        {wotd && (
+          <div
+            className="relative mb-6 px-5 py-4 rounded-sm flex items-start justify-between gap-4"
+            style={{ background: C.burgundy, color: "#fff" }}
+          >
+            <div>
+              <span className="text-[10px] uppercase tracking-widest font-semibold" style={{ opacity: 0.75 }}>
+                Word of the day
+              </span>
+              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                <h2 className="text-2xl" style={{ fontFamily: SERIF, fontWeight: 700 }}>{wotd.word}</h2>
+                <span className="text-sm italic" style={{ fontFamily: MONO, opacity: 0.8 }}>/{wotd.ipa}/</span>
+                <span className="text-sm italic" style={{ fontFamily: SERIF, opacity: 0.85 }}>{posAbbr(wotd.pos)}</span>
+              </div>
+              <p className="text-sm mt-1" style={{ opacity: 0.92, maxWidth: "40rem" }}>{wotd.senses[0]?.definition}</p>
+            </div>
+            <button
+              onClick={shuffleWotd}
+              aria-label="Shuffle word of the day"
+              className="p-2 rounded-sm shrink-0 focus:outline focus:outline-2"
+              style={{ background: "rgba(255,255,255,0.15)" }}
+            >
+              <Shuffle size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* Toolbar */}
+        <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
+          <div className="relative flex-1">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: C.inkFaint }} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search words, definitions, synonyms…"
+              className="w-full pl-9 pr-3 py-2.5 rounded-sm text-sm focus:outline focus:outline-2"
+              style={inputStyle}
+            />
+            {query.trim() && (
+              <button
+                onClick={() => runLookup(query)}
+                className="mt-1.5 text-xs font-semibold flex items-center gap-1 focus:outline focus:outline-2"
+                style={{ color: C.gold }}
+              >
+                <Globe size={12} /> Not in your list? Search the full dictionary for "{query.trim()}" <ArrowRight size={12} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-2.5 py-2.5 rounded-sm text-sm focus:outline focus:outline-2"
+              style={inputStyle}
+            >
+              <option value="az">A → Z</option>
+              <option value="za">Z → A</option>
+              <option value="recent">Recently added</option>
+              <option value="favorites">Favorites first</option>
+            </select>
+
+            <button
+              onClick={() => setFavOnly((v) => !v)}
+              className="px-3 py-2.5 rounded-sm text-sm font-semibold flex items-center gap-1.5 focus:outline focus:outline-2"
+              style={{
+                border: `1px solid ${favOnly ? C.gold : C.rule}`,
+                background: favOnly ? C.paperDeep : C.paper,
+                color: favOnly ? C.gold : C.inkSoft,
+              }}
+            >
+              <Star size={14} fill={favOnly ? C.gold : "none"} /> Favorites
+            </button>
+
+            <button
+              onClick={exportJSON}
+              className="px-3 py-2.5 rounded-sm text-sm font-semibold flex items-center gap-1.5 focus:outline focus:outline-2"
+              style={{ border: `1px solid ${C.rule}`, color: C.inkSoft }}
+            >
+              <Download size={14} /> Export
+            </button>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-2.5 rounded-sm text-sm font-semibold flex items-center gap-1.5 focus:outline focus:outline-2"
+              style={{ border: `1px solid ${C.rule}`, color: C.inkSoft }}
+            >
+              <Upload size={14} /> Import
+            </button>
+            <input ref={fileInputRef} type="file" accept="application/json" onChange={importJSON} className="hidden" />
+
+            <button
+              onClick={() => setModalEntry({})}
+              className="px-4 py-2.5 rounded-sm text-sm font-semibold text-white flex items-center gap-1.5 focus:outline focus:outline-2"
+              style={{ background: C.burgundy }}
+            >
+              <Plus size={15} /> Add word
+            </button>
+          </div>
+        </div>
+
+        {lookupState && (
+          <LookupPanel
+            state={lookupState}
+            onClose={() => setLookupState(null)}
+            onAddMeaning={addFromLookup}
+            alreadySaved={isAlreadySaved}
+          />
+        )}
+
+        {/* Mobile letter row */}
+        <div className="md:hidden mb-4">
+          <LetterRail activeLetter={activeLetter} counts={counts} onSelect={setActiveLetter} orientation="row" />
+        </div>
+
+        <div className="flex gap-6 items-start">
+          {/* Desktop letter rail */}
+          <div className="hidden md:block sticky top-6">
+            <LetterRail activeLetter={activeLetter} counts={counts} onSelect={setActiveLetter} orientation="col" />
+          </div>
+
+          {/* Entries */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs" style={{ color: C.inkFaint }}>
+                Showing {filtered.length} of {words.length} {words.length === 1 ? "word" : "words"}
+                {activeLetter ? ` · letter “${activeLetter}”` : ""}
+              </p>
+              <p className="text-xs flex items-center gap-1" style={{ color: C.inkFaint }}>
+                <Star size={12} fill={C.gold} style={{ color: C.gold }} /> {favCount} favorited
+              </p>
+            </div>
+
+            {filtered.length === 0 ? (
+              <div className="text-center py-16 rounded-sm" style={{ border: `1px dashed ${C.rule}` }}>
+                <p className="text-sm mb-3" style={{ color: C.inkSoft }}>
+                  {activeLetter
+                    ? `No entries starting with "${activeLetter}" yet.`
+                    : "No entries match your search."}
+                </p>
+                <button
+                  onClick={() => setModalEntry({})}
+                  className="px-4 py-2 rounded-sm text-sm font-semibold text-white focus:outline focus:outline-2"
+                  style={{ background: C.burgundy }}
+                >
+                  Add a word
+                </button>
+              </div>
+            ) : (
+              filtered.map((entry) => (
+                <EntryCard
+                  key={entry.id}
+                  entry={entry}
+                  onEdit={() => setModalEntry(entry)}
+                  onDelete={() => setConfirmDeleteId(entry.id)}
+                  onToggleFavorite={() => toggleFavorite(entry.id)}
+                  confirming={confirmDeleteId === entry.id}
+                  onConfirmDelete={() => handleDelete(entry.id)}
+                  onCancelDelete={() => setConfirmDeleteId(null)}
+                />
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {modalEntry !== null && (
+        <EntryModal
+          initial={modalEntry.id ? modalEntry : null}
+          onClose={() => setModalEntry(null)}
+          onSave={handleSave}
+        />
+      )}
+
+      {toast && (
+        <div
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-sm text-sm text-white flex items-center gap-2 shadow-lg"
+          style={{ background: C.ink, fontFamily: SANS }}
+        >
+          <Check size={14} /> {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<DictionaryApp />);
+</script>
+</body>
+</html>
